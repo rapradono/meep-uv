@@ -3,7 +3,9 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${MEEP_PREFIX:-$ROOT_DIR/.local/meep}"
-SRC_DIR="${MEEP_SRC_DIR:-$ROOT_DIR/vendor/src}"
+VENDOR_SRC_DIR="${VENDOR_SRC_DIR:-$ROOT_DIR/vendor/src}"
+MEEP_SRC_DIR="${MEEP_SRC_DIR:-$(cd "$ROOT_DIR/.." && pwd)/meep}"
+MEEP_REPO_URL="${MEEP_REPO_URL:-https://github.com/rapradono/meep.git}"
 JOBS="${JOBS:-$(nproc)}"
 MEEP_REF="${MEEP_REF:-}"
 SKIP_APT="${SKIP_APT:-0}"
@@ -65,20 +67,13 @@ ensure_meep_checkout() {
     local repo_url="$1"
     local dest_dir="$2"
     local ref="$3"
-    local rel_dest
 
     if git -C "$dest_dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
         checkout_ref_if_requested "$dest_dir" "$ref"
         return
     fi
 
-    rel_dest="${dest_dir#$ROOT_DIR/}"
-    if git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 &&
-       git -C "$ROOT_DIR" config -f .gitmodules --get-regexp '^submodule\..*\.path$' 2>/dev/null | awk '{print $2}' | grep -Fxq "$rel_dest"; then
-        git -C "$ROOT_DIR" submodule update --init --recursive -- "$rel_dest"
-        checkout_ref_if_requested "$dest_dir" "$ref"
-        return
-    fi
+    mkdir -p "$(dirname "$dest_dir")"
 
     if [[ -n "$ref" ]]; then
         clone_or_update_branch "$repo_url" "$dest_dir" "$ref"
@@ -174,7 +169,7 @@ require_command make
 require_command curl
 require_command tar
 
-mkdir -p "$PREFIX" "$SRC_DIR"
+mkdir -p "$PREFIX" "$VENDOR_SRC_DIR" "$(dirname "$MEEP_SRC_DIR")"
 
 if [[ "$SKIP_APT" != "1" ]]; then
     require_command sudo
@@ -244,33 +239,33 @@ if ! pkg-config --exists gsl 2>/dev/null && [[ ! -f /usr/include/gsl/gsl_math.h 
     BOOTSTRAP_GSL=1
 fi
 
-clone_or_update "https://github.com/NanoComp/harminv.git" "$SRC_DIR/harminv"
-clone_or_update "https://github.com/NanoComp/h5utils.git" "$SRC_DIR/h5utils"
-clone_or_update "https://github.com/HomerReid/libGDSII.git" "$SRC_DIR/libGDSII"
-ensure_meep_checkout "https://github.com/NanoComp/meep.git" "$SRC_DIR/meep" "$MEEP_REF"
+clone_or_update "https://github.com/NanoComp/harminv.git" "$VENDOR_SRC_DIR/harminv"
+clone_or_update "https://github.com/NanoComp/h5utils.git" "$VENDOR_SRC_DIR/h5utils"
+clone_or_update "https://github.com/HomerReid/libGDSII.git" "$VENDOR_SRC_DIR/libGDSII"
+ensure_meep_checkout "$MEEP_REPO_URL" "$MEEP_SRC_DIR" "$MEEP_REF"
 
-LIBCTL_SOURCE_DIR="$SRC_DIR/libctl"
+LIBCTL_SOURCE_DIR="$VENDOR_SRC_DIR/libctl"
 if [[ "$SKIP_APT" == "1" ]]; then
-    LIBCTL_SOURCE_DIR="$SRC_DIR/libctl-release"
+    LIBCTL_SOURCE_DIR="$VENDOR_SRC_DIR/libctl-release"
     download_and_extract_tarball "$LIBCTL_RELEASE_URL" "$LIBCTL_SOURCE_DIR"
 else
     clone_or_update "https://github.com/NanoComp/libctl.git" "$LIBCTL_SOURCE_DIR"
 fi
 
 if [[ "$BOOTSTRAP_FFTW" == "1" ]]; then
-    download_and_extract_tarball "$FFTW_RELEASE_URL" "$SRC_DIR/fftw"
+    download_and_extract_tarball "$FFTW_RELEASE_URL" "$VENDOR_SRC_DIR/fftw"
 fi
 
 if [[ "$BOOTSTRAP_GSL" == "1" ]]; then
-    download_and_extract_tarball "$GSL_RELEASE_URL" "$SRC_DIR/gsl"
+    download_and_extract_tarball "$GSL_RELEASE_URL" "$VENDOR_SRC_DIR/gsl"
 fi
 
 if [[ "$BOOTSTRAP_HDF5" == "1" ]]; then
-    download_and_extract_tarball "$HDF5_RELEASE_URL" "$SRC_DIR/hdf5"
+    download_and_extract_tarball "$HDF5_RELEASE_URL" "$VENDOR_SRC_DIR/hdf5"
 fi
 
 configure_build_install \
-    "$SRC_DIR/harminv" \
+    "$VENDOR_SRC_DIR/harminv" \
     --disable-static \
     --enable-shared \
     --prefix="$PREFIX"
@@ -284,7 +279,7 @@ configure_build_install \
 
 if [[ "$BOOTSTRAP_FFTW" == "1" ]]; then
     configure_build_install \
-        "$SRC_DIR/fftw" \
+        "$VENDOR_SRC_DIR/fftw" \
         --disable-static \
         --enable-shared \
         --enable-openmp \
@@ -295,7 +290,7 @@ fi
 
 if [[ "$BOOTSTRAP_GSL" == "1" ]]; then
     configure_build_install \
-        "$SRC_DIR/gsl" \
+        "$VENDOR_SRC_DIR/gsl" \
         --disable-static \
         --enable-shared \
         --prefix="$PREFIX"
@@ -303,7 +298,7 @@ fi
 
 if [[ "$BOOTSTRAP_HDF5" == "1" ]]; then
     configure_build_install \
-        "$SRC_DIR/hdf5" \
+        "$VENDOR_SRC_DIR/hdf5" \
         --disable-static \
         --enable-shared \
         --enable-parallel \
@@ -323,12 +318,12 @@ if ! pkg-config --exists fftw3 2>/dev/null && [[ ! -f "$PREFIX/include/fftw3.h" 
 fi
 
 if [[ "$BUILD_MPB" == "1" ]]; then
-    clone_or_update "https://github.com/NanoComp/mpb.git" "$SRC_DIR/mpb"
+    clone_or_update "https://github.com/NanoComp/mpb.git" "$VENDOR_SRC_DIR/mpb"
 fi
 
 if [[ "$BUILD_H5UTILS" == "1" ]]; then
     configure_build_install \
-        "$SRC_DIR/h5utils" \
+        "$VENDOR_SRC_DIR/h5utils" \
         --prefix="$PREFIX" \
         CC=mpicc \
         LDFLAGS="$MY_LDFLAGS" \
@@ -337,7 +332,7 @@ fi
 
 if [[ "$BUILD_MPB" == "1" ]]; then
     configure_build_install \
-        "$SRC_DIR/mpb" \
+        "$VENDOR_SRC_DIR/mpb" \
         --disable-static \
         --enable-shared \
         --without-libctl \
@@ -350,11 +345,11 @@ if [[ "$BUILD_MPB" == "1" ]]; then
 fi
 
 configure_build_install \
-    "$SRC_DIR/libGDSII" \
+    "$VENDOR_SRC_DIR/libGDSII" \
     --prefix="$PREFIX"
 
 configure_build_install \
-    "$SRC_DIR/meep" \
+    "$MEEP_SRC_DIR" \
     --disable-static \
     --enable-shared \
     --with-mpi \
@@ -373,6 +368,7 @@ write_env_file
 
 echo
 echo "Meep source build finished."
+echo "Meep source checkout: $MEEP_SRC_DIR"
 echo "Run:"
 echo "  source \"$ROOT_DIR/.local/meep-env.sh\""
 echo "  ./scripts/with-meep.sh python -c 'import meep as mp; print(mp.__file__)'"

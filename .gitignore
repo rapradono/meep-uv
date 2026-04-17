@@ -1,7 +1,4 @@
 .venv/
 .local/
-vendor/*
-!vendor/src/
-vendor/src/*
-!vendor/src/meep/
+vendor/
 __pycache__/
