@@ -1,0 +1,3 @@
+[submodule "vendor/src/meep"]
+	path = vendor/src/meep
+	url = https://github.com/rapradono/meep.git

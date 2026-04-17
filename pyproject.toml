@@ -1,0 +1,18 @@
+[project]
+name = "meep-source-build"
+version = "0.1.0"
+description = "Repo-local uv environment for building and running Meep from source"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "autograd>=1.8.0",
+    "h5py",
+    "matplotlib",
+    "mpi4py",
+    "nlopt>=2.10.0",
+    "numpy",
+    "scipy",
+    "swig",
+]
+
+[tool.uv]
+package = false
